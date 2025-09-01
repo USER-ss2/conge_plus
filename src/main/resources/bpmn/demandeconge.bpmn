@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="Definitions_DemandeConge" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Modeler" exporterVersion="5.37.0">
+  <bpmn:process id="process_demande_conge" name="Demande de Congé" isExecutable="true" camunda:historyTimeToLive="30">
+    <bpmn:startEvent id="startEvent" name="Début">
+      <bpmn:outgoing>flow_submitRequest</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:endEvent id="endAccepted" name="Demande acceptée">
+      <bpmn:incoming>flow_endAccepted</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="endRejected" name="Demande rejetée">
+      <bpmn:incoming>flow_immediateReject</bpmn:incoming>
+      <bpmn:incoming>flow_manualReject</bpmn:incoming>
+      <bpmn:incoming>flow_timerRejected</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="validateRequestTask" name="Validation automatique" camunda:class="com.congeplus.congesplus.workflow.ValidateCongeRequestDelegate">
+      <bpmn:incoming>flow_submitRequest</bpmn:incoming>
+      <bpmn:outgoing>flow_gatewayValidation</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="managerDecisionTask" name="Validation Manager" camunda:assignee="${managerId}">
+      <bpmn:incoming>flow_toManagerDecision</bpmn:incoming>
+      <bpmn:outgoing>flow_toDecisionGateway</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="updateSoldeTask" name="Mise à jour du solde" camunda:class="com.congeplus.congesplus.workflow.UpdateSoldeDelegate">
+      <bpmn:incoming>flow_accepted</bpmn:incoming>
+      <bpmn:outgoing>flow_endAccepted</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="autoRejectTask" name="Rejet automatique" camunda:class="com.congeplus.congesplus.workflow.AutoRejectDelegate">
+      <bpmn:incoming>flow_timerTrigger</bpmn:incoming>
+      <bpmn:outgoing>flow_timerRejected</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="gatewayValidation" name="Demande valide ?">
+      <bpmn:incoming>flow_gatewayValidation</bpmn:incoming>
+      <bpmn:outgoing>flow_toManagerDecision</bpmn:outgoing>
+      <bpmn:outgoing>flow_immediateReject</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="decisionGateway" name="Décision manager">
+      <bpmn:incoming>flow_toDecisionGateway</bpmn:incoming>
+      <bpmn:outgoing>flow_accepted</bpmn:outgoing>
+      <bpmn:outgoing>flow_manualReject</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:boundaryEvent id="timer7Days" name="Timer 7 jours" attachedToRef="managerDecisionTask">
+      <bpmn:outgoing>flow_timerTrigger</bpmn:outgoing>
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration>${"PT3600S"}</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:sequenceFlow id="flow_submitRequest" sourceRef="startEvent" targetRef="validateRequestTask" />
+    <bpmn:sequenceFlow id="flow_gatewayValidation" sourceRef="validateRequestTask" targetRef="gatewayValidation" />
+    <bpmn:sequenceFlow id="flow_toManagerDecision" sourceRef="gatewayValidation" targetRef="managerDecisionTask">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${estValide == true}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_immediateReject" sourceRef="gatewayValidation" targetRef="endRejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${estValide == false}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_toDecisionGateway" sourceRef="managerDecisionTask" targetRef="decisionGateway" />
+    <bpmn:sequenceFlow id="flow_accepted" sourceRef="decisionGateway" targetRef="updateSoldeTask">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${decisionManager == true}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_manualReject" sourceRef="decisionGateway" targetRef="endRejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${decisionManager == false}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_endAccepted" sourceRef="updateSoldeTask" targetRef="endAccepted" />
+    <bpmn:sequenceFlow id="flow_timerTrigger" sourceRef="timer7Days" targetRef="autoRejectTask" />
+    <bpmn:sequenceFlow id="flow_timerRejected" sourceRef="autoRejectTask" targetRef="endRejected" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_DemandeConge">
+    <bpmndi:BPMNPlane id="Plane_DemandeConge" bpmnElement="process_demande_conge">
+      <bpmndi:BPMNShape id="startEvent_di" bpmnElement="startEvent">
+        <dc:Bounds x="152" y="95" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endAccepted_di" bpmnElement="endAccepted">
+        <dc:Bounds x="1342" y="95" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1336" y="146" width="48" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endRejected_di" bpmnElement="endRejected">
+        <dc:Bounds x="1342" y="222" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1387.5" y="233" width="85" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="validateRequestTask_di" bpmnElement="validateRequestTask">
+        <dc:Bounds x="450" y="85" width="140" height="56" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="managerDecisionTask_di" bpmnElement="managerDecisionTask">
+        <dc:Bounds x="790" y="85" width="140" height="56" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="updateSoldeTask_di" bpmnElement="updateSoldeTask">
+        <dc:Bounds x="1080" y="85" width="140" height="56" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="autoRejectTask_di" bpmnElement="autoRejectTask">
+        <dc:Bounds x="800" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gatewayValidation_di" bpmnElement="gatewayValidation" isMarkerVisible="true">
+        <dc:Bounds x="675" y="88" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="655" y="64" width="89" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="decisionGateway_di" bpmnElement="decisionGateway" isMarkerVisible="true">
+        <dc:Bounds x="975" y="88" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="955" y="64" width="90" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="timer7Days_di" bpmnElement="timer7Days">
+        <dc:Bounds x="912" y="123" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="848" y="163" width="64" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_submitRequest_di" bpmnElement="flow_submitRequest">
+        <di:waypoint x="188" y="113" />
+        <di:waypoint x="450" y="113" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_gatewayValidation_di" bpmnElement="flow_gatewayValidation">
+        <di:waypoint x="590" y="120" />
+        <di:waypoint x="681" y="119" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_toManagerDecision_di" bpmnElement="flow_toManagerDecision">
+        <di:waypoint x="725" y="113" />
+        <di:waypoint x="790" y="113" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_immediateReject_di" bpmnElement="flow_immediateReject">
+        <di:waypoint x="700" y="138" />
+        <di:waypoint x="700" y="240" />
+        <di:waypoint x="1342" y="240" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_toDecisionGateway_di" bpmnElement="flow_toDecisionGateway">
+        <di:waypoint x="930" y="117" />
+        <di:waypoint x="979" y="117" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_accepted_di" bpmnElement="flow_accepted">
+        <di:waypoint x="1024" y="114" />
+        <di:waypoint x="1080" y="113" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_manualReject_di" bpmnElement="flow_manualReject">
+        <di:waypoint x="1000" y="138" />
+        <di:waypoint x="1000" y="200" />
+        <di:waypoint x="1360" y="200" />
+        <di:waypoint x="1360" y="222" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_endAccepted_di" bpmnElement="flow_endAccepted">
+        <di:waypoint x="1220" y="113" />
+        <di:waypoint x="1342" y="113" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_timerTrigger_di" bpmnElement="flow_timerTrigger">
+        <di:waypoint x="930" y="159" />
+        <di:waypoint x="930" y="190" />
+        <di:waypoint x="850" y="190" />
+        <di:waypoint x="850" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_timerRejected_di" bpmnElement="flow_timerRejected">
+        <di:waypoint x="900" y="310" />
+        <di:waypoint x="1360" y="310" />
+        <di:waypoint x="1360" y="258" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
